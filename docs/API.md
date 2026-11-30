@@ -199,7 +199,19 @@ Valid objective names: `"makespan"`, `"target_time"`,
   each shipment
 
 When no `timing_objective` is provided, existing VROOM behavior is
-preserved.
+preserved. Jobs with a `target_time` are then scheduled as in
+`"objectives": ["makespan"]`, with deviation from targets only used
+to break ties between equal-makespan schedules.
+
+Objectives are optimized after time window violations and
+`max_transit_time` excess, so they never trade either of those away:
+in solving mode routes still meet every time window and transit cap,
+and in plan mode the total time window violation and total transit
+excess are the same as without a `timing_objective`. Step-level `service_within` bounds stay hard.
+
+In weighted mode the `target_time` weight is internally scaled by a
+route-dependent factor, so weights set the relative preference
+between objectives rather than an exact exchange rate.
 
 **Example (hierarchical):**
 ```json
@@ -504,8 +516,8 @@ A `step` object has the following properties:
 | ~~[`job`]~~ | ~~id of the job performed at this step, only provided if `type` value is `job`~~ |
 | [`load`] | vehicle load after step completion (with capacity constraints) |
 | [`distance`]* | traveled distance upon arrival at this step |
-| [`target_lead`] | time between arrival and `target_time`, only provided if positive |
-| [`target_delay`] | time between `target_time` and arrival, only provided if positive |
+| [`target_lead`] | time between service start (`arrival` + `waiting_time`) and `target_time`, only provided if positive |
+| [`target_delay`] | time between `target_time` and service start (`arrival` + `waiting_time`), only provided if positive |
 
 *: provided when using the `-g` flag.
 
