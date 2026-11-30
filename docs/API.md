@@ -50,6 +50,7 @@ The problem description is read from standard input or from a file
 | [`shipments`](#shipments) |  array of `shipment` objects describing pickup and delivery tasks |
 | [`vehicles`](#vehicles) |  array of `vehicle` objects describing the available vehicles |
 | [[`matrices`](#matrices)] | optional description of per-profile custom matrices |
+| [[`options`](#options)] | optional solving options |
 | ~~[`matrix`]~~ | optional two-dimensional array describing a custom matrix |
 
 ## Jobs
@@ -72,6 +73,7 @@ A `job` object has the following properties:
 | [`skills`] | an array of integers defining mandatory skills |
 | [`priority`] | an integer in the `[0, 100]` range describing priority level (defaults to 0) |
 | [`time_windows`] | an array of `time_window` objects describing valid slots for job service start |
+| [`target_time`] | preferred service start time (best-effort bias, requires libglpk) |
 
 An error is reported if two `job` objects have the same `id`.
 
@@ -101,6 +103,7 @@ A `shipment_step` is similar to a `job` object (expect for shared keys already p
 | [`setup_per_type`] | object mapping vehicle types to task setup duration values |
 | [`service_per_type`] | object mapping vehicle types to task service duration values |
 | [`time_windows`] | an array of `time_window` objects describing valid slots for task service start |
+| [`target_time`] | preferred service start time (best-effort bias, requires libglpk) |
 
 An error is reported if two `delivery` (resp. `pickup`) objects have the same `id`.
 
@@ -165,6 +168,78 @@ A `vehicle_step` object has the following properties:
 | [`service_after`] | hard constraint on service time lower bound |
 | [`service_before`] | hard constraint on service time upper bound |
 | [`service_within`] | hard constraint on service start relative to the matching pickup's departure, only valid on `delivery` steps |
+
+## Options
+
+An `options` object may contain:
+
+| Key         | Description |
+| ----------- | ----------- |
+| [`timing_objective`] | a `timing_objective` object controlling task-time optimization |
+
+### `timing_objective`
+
+Controls how the solver selects among valid task-time assignments
+after route assignment is determined. Requires `libglpk`; without
+it, the `timing_objective` key is ignored and default behavior
+applies, with a warning logged.
+
+| Key         | Description |
+| ----------- | ----------- |
+| [`mode`] | `"hierarchical"` (default) or `"weighted"` |
+| [`objectives`] | an ordered array of objective names, optimized in listed order (for hierarchical mode) |
+| [`weights`] | an object mapping objective names to numeric weights (for weighted mode) |
+
+Valid objective names: `"makespan"`, `"target_time"`,
+`"shipment_span"`.
+
+- `makespan`: minimize route completion time minus route start time
+- `target_time`: minimize deviation from per-job `target_time` values
+- `shipment_span`: minimize total time between pickup and delivery for
+  each shipment
+
+When no `timing_objective` is provided, existing VROOM behavior is
+preserved. Jobs with a `target_time` are then scheduled as in
+`"objectives": ["makespan"]`, with deviation from targets only used
+to break ties between equal-makespan schedules.
+
+Objectives are optimized after time window violations and
+`max_transit_time` excess, so they never trade either of those away:
+in solving mode routes still meet every time window and transit cap,
+and in plan mode the total time window violation and total transit
+excess are the same as without a `timing_objective`. Step-level `service_within` bounds stay hard.
+
+In weighted mode the `target_time` weight is internally scaled by a
+route-dependent factor, so weights set the relative preference
+between objectives rather than an exact exchange rate.
+
+**Example (hierarchical):**
+```json
+{
+  "options": {
+    "timing_objective": {
+      "mode": "hierarchical",
+      "objectives": ["target_time", "shipment_span", "makespan"]
+    }
+  }
+}
+```
+
+**Example (weighted):**
+```json
+{
+  "options": {
+    "timing_objective": {
+      "mode": "weighted",
+      "weights": {
+        "target_time": 3,
+        "shipment_span": 2,
+        "makespan": 1
+      }
+    }
+  }
+}
+```
 
 ## Notes
 
@@ -441,6 +516,8 @@ A `step` object has the following properties:
 | ~~[`job`]~~ | ~~id of the job performed at this step, only provided if `type` value is `job`~~ |
 | [`load`] | vehicle load after step completion (with capacity constraints) |
 | [`distance`]* | traveled distance upon arrival at this step |
+| [`target_lead`] | time between service start (`arrival` + `waiting_time`) and `target_time`, only provided if positive |
+| [`target_delay`] | time between `target_time` and service start (`arrival` + `waiting_time`), only provided if positive |
 
 *: provided when using the `-g` flag.
 

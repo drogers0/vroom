@@ -8,6 +8,8 @@
 
 - Support for `max_transit_time` on shipments, bounding time from pickup departure to delivery start (#703)
 - Support for `service_within` on delivery steps in plan mode, a hard bound on delivery service start relative to the matching pickup's departure
+- Support for `target_time` on jobs and shipment steps, a preferred service start reported through `target_lead` and `target_delay`
+- Configurable `timing_objective` in options for task-time optimization (#1330)
 
 ### Fixed
 
